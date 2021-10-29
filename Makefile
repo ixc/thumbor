@@ -4,21 +4,26 @@ run: compile_ext
 	@thumbor -l debug -d
 
 setup:
-    ifeq ($(OS), xx)
-	    @$(MAKE) setup_mac
+    ifeq ($(OS), Darwin)
+	@$(MAKE) setup_mac
     else
-	    @echo
-	    @echo ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<"
-	    @echo ">>> MAKE SURE SYSTEM DEPENDENCIES IS INSTALLED IF RUNNING TESTS <<<<<<<<<<<<<<<"
-	    @echo ">>> imagemagick webp opencv coreutils gifsicle libvpx exiftool cairo ffmpeg <<<"
-	    @echo ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<"
-	    @echo
+	@$(MAKE) setup_ubuntu
     endif
+	@PYCURL_SSL_LIBRARY=openssl \
+		LDFLAGS=-L/usr/local/opt/openssl/lib \
+		CPPFLAGS=-I/usr/local/opt/openssl/include \
+		$(MAKE) setup_python
+
+setup_ubuntu:
+	@sudo apt-get install -y imagemagick webp coreutils gifsicle libvpx? \
+                             libvpx-dev libimage-exiftool-perl libcairo2-dev \
+                             ffmpeg libcurl4-openssl-dev libffi-dev \
+                             python-dev python3-dev
+setup_python:
 	@pip install -e .[tests]
 
-
 setup_mac:
-	@brew tap homebrew/science
+	@brew tap brewsci/science
 	@brew update
 	@brew install imagemagick webp opencv coreutils gifsicle libvpx exiftool cairo
 	@brew install ffmpeg --with-libvpx
@@ -49,13 +54,13 @@ coverage:
 	@coverage report -m --fail-under=10
 
 unit:
-	@coverage run --branch `which nosetests` -v --with-yanc -s tests/
+	@coverage run --branch -m nose -v --with-yanc -s tests/
 
 unit-parallel:
 	@`which nosetests` -v --with-yanc --processes=4 -s tests/
 
 focus:
-	@coverage run --branch `which nosetests` -vv --with-yanc --logging-level=WARNING --with-focus -i -s tests/
+	@coverage run --branch -m nose -vv --with-yanc --logging-level=WARNING --with-focus -i -s tests/
 
 
 mysql_test: pretest
@@ -69,7 +74,7 @@ redis: kill_redis
 	@redis-cli -p 6668 -a hey_you info
 
 flake:
-	@flake8 . --ignore=W801,E501
+	@flake8 . --ignore=W801,E501,W605,W504,W606
 
 setup_docs:
 	pip install -r docs/requirements.txt
@@ -125,6 +130,7 @@ sample_images:
 	cp tests/fixtures/images/image.jpg tests/fixtures/images/maracujá.jpg
 	cp tests/fixtures/images/image.jpg tests/fixtures/images/alabama1_ap620%C3%A9.jpg
 	cp tests/fixtures/images/image.jpg tests/fixtures/images/alabama1_ap620é.jpg
+	mkdir -p tests/fixtures/result_storages/v2/im/ag/
 	cp tests/fixtures/images/image.jpg tests/fixtures/result_storages/v2/im/ag/image.jpg
 	curl -s https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Katherine_Maher.jpg/800px-Katherine_Maher.jpg -o tests/fixtures/filters/source.jpg
 	convert tests/fixtures/filters/source.jpg -quality 10 tests/fixtures/filters/quality-10%.jpg
@@ -147,5 +153,6 @@ sample_images:
 	convert tests/fixtures/filters/PNG_transparency_demonstration_1.png -dither None -colors 256 tests/fixtures/images/paletted-transparent.png
 	cp tests/fixtures/filters/source.jpg tests/fixtures/filters/800px-Katherine_Maher.jpg
 	cp tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01.jpg tests/fixtures/filters/Giunchedi%2C_Filippo_January_2015_01.jpg
+	cp tests/fixtures/filters/watermark.png tests/fixtures/images/watermark.png
 	# the watermark filter's logic is too complicated to reproduce with IM, the watermark test images can't be generated here
 	# similarly, the noise, colorize, redeye and fill filters generate output too unique to be reproduce with IM and can't be generated here

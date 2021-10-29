@@ -4,10 +4,10 @@ python:
   - 3.5
   - 3.6
   - pypy
+dist: xenial
 cache:
   pip: true
   apt: true
-sudo: required
 matrix:
   fast_finish: true
   allow_failures:
@@ -28,6 +28,7 @@ env:
 addons:
   apt:
     packages:
+    - libgnutls28-dev
     - libjpeg-progs
     - libimage-exiftool-perl
     - gifsicle
@@ -35,14 +36,11 @@ addons:
     - scons
     - libboost-python-dev
     - libexiv2-dev
-before_install:
-  - echo "deb http://archive.ubuntu.com/ubuntu zesty main universe" | sudo tee --append /etc/apt/sources.list
-  - sudo apt-get update
-  - sudo apt-get install ffmpeg -y -f
+    - ffmpeg
 install:
   - pip install --upgrade pip
   - pip install -I https://github.com/escaped/pyexiv2/archive/69dd6448f9831bd826137b7519f9d797b23ab4ec.zip
-  - cd $TRAVIS_BUILD_DIR && make setup
+  - cd $TRAVIS_BUILD_DIR && make setup_python
   - pip install coveralls
 before_script:
   - cd $TRAVIS_BUILD_DIR && make redis
