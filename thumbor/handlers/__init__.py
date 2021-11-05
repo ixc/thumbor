@@ -53,6 +53,14 @@ class FetchResult(object):
 class BaseHandler(tornado.web.RequestHandler):
     url_locks = {}
 
+    def _execute(self, *args, **kwargs):
+        """
+        Unmangle CloudFront normalised URLs (// -> /).
+        """
+        if 'image' in kwargs:
+            kwargs['image'] = re.sub(r'(https?:)/(?!/)', r'\1//', kwargs['image'])
+        return super(BaseHandler, self)._execute(*args, **kwargs)
+
     def prepare(self, *args, **kwargs):
         super(BaseHandler, self).prepare(*args, **kwargs)
 
@@ -686,6 +694,10 @@ class BaseHandler(tornado.web.RequestHandler):
 
 class ContextHandler(BaseHandler):
     def initialize(self, context):
+        # Unmangle CloudFront normalised URLs (// -> /).
+        self.request.path = re.sub(r'(https?:)/(?!/)', r'\1//', self.request.path)
+        # self.request.uri = re.sub(r'(https?:)/(?!/)', r'\1//', self.request.uri)
+
         self.context = Context(
             server=context.server,
             config=context.config,
