@@ -1,4 +1,3 @@
-#!/usr/bin/python
 # -*- coding: utf-8 -*-
 
 # thumbor imaging service
@@ -13,4 +12,4 @@ from thumbor.detectors.queued_detector import QueuedDetector
 
 
 class Detector(QueuedDetector):
-    detection_type = 'all'
+    detection_type = "all"

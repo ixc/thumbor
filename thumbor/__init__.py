@@ -1,4 +1,3 @@
-#!/usr/bin/python
 # -*- coding: utf-8 -*-
 
 # thumbor imaging service
@@ -10,5 +9,5 @@
 
 """This is the main module in thumbor"""
 
-__version__ = "6.7.1"
-__release_date__ = "03-Feb-2020"
+__version__ = "7.7.7"
+__release_date__ = "15-May-2025"

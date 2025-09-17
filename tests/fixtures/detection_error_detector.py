@@ -1,4 +1,3 @@
-#!/usr/bin/python
 # -*- coding: utf-8 -*-
 
 # thumbor imaging service
@@ -13,6 +12,5 @@ from thumbor.detectors import BaseDetector
 
 
 class Detector(BaseDetector):
-    def detect(self, callback):
+    async def detect(self):
         self.context.request.detection_error = True
-        callback()

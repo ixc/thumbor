@@ -5,7 +5,7 @@ from sentry_sdk.utils import event_from_exception, exc_info_from_error
 from thumbor import __version__
 
 
-class ErrorHandler(object):
+class ErrorHandler:
     def __init__(self, config):
         self.config = config
 
@@ -13,26 +13,35 @@ class ErrorHandler(object):
 
         if not dsn:
             raise RuntimeError(
-                "If you set USE_CUSTOM_ERROR_HANDLING to True, and you are using thumbor.error_handlers.sentry, " +
-                "then you must specify the Sentry DSN using the SENTRY_DSN_URL configuration."
+                """
+If you set USE_CUSTOM_ERROR_HANDLING to True, and you
+are using thumbor.error_handlers.sentry,
+then you must specify the Sentry DSN using the
+SENTRY_DSN_URL configuration."
+                """
             )
 
         kwargs = {
-            'dsn': dsn,
-            'integrations': [],
+            "dsn": dsn,
+            "integrations": [],
         }
 
-        env = config.get('SENTRY_ENVIRONMENT')
+        env = config.get("SENTRY_ENVIRONMENT")
+
         if env is not None:
-            kwargs['environment'] = env
+            kwargs["environment"] = env
 
         # Logging integration will create duplicates if below not ignored
-        ignore_logger('thumbor')
-        ignore_logger('tornado.access')
+        ignore_logger("thumbor")
+        ignore_logger("tornado.access")
 
-        sentry_sdk.init(**kwargs)
+        sentry_sdk.init(  # pylint: disable=abstract-class-instantiated
+            **kwargs
+        )
 
-    def handle_error(self, context, handler, exception):
+    def handle_error(
+        self, context, handler, exception
+    ):  # pylint: disable=unused-argument
         req = handler.request
 
         exc_info = exc_info_from_error(exception)
@@ -47,7 +56,7 @@ class ErrorHandler(object):
                 "headers": req.headers,
                 "body": req.body,
             }
-            scope.set_extra('thumbor-version', __version__)
-            scope.set_extra('thumbor-loader', self.config.LOADER)
-            scope.set_extra('thumbor-storage', self.config.STORAGE)
+            scope.set_extra("thumbor-version", __version__)
+            scope.set_extra("thumbor-loader", self.config.LOADER)
+            scope.set_extra("thumbor-storage", self.config.STORAGE)
             sentry_sdk.capture_event(event, hint=hint)

@@ -1,89 +1,76 @@
+PYTHON = python
+.PHONY: docs build
+
 OS := $(shell uname)
 
 run: compile_ext
-	@thumbor -l debug -d
+	@thumbor -l debug -d -c thumbor/thumbor.conf
+
+run-prod: compile_ext
+	@thumbor -l error -c thumbor/thumbor.conf
 
 setup:
-    ifeq ($(OS), Darwin)
-	@$(MAKE) setup_mac
-    else
-	@$(MAKE) setup_ubuntu
-    endif
-	@PYCURL_SSL_LIBRARY=openssl \
-		LDFLAGS=-L/usr/local/opt/openssl/lib \
-		CPPFLAGS=-I/usr/local/opt/openssl/include \
-		$(MAKE) setup_python
+	@$(PYTHON) -m pip install -e .[tests]
+	@echo  "\n\nYou are strongly recommended to run 'pre-commit install'\n"
 
-setup_ubuntu:
-	@sudo apt-get install -y imagemagick webp coreutils gifsicle libvpx? \
-                             libvpx-dev libimage-exiftool-perl libcairo2-dev \
-                             ffmpeg libcurl4-openssl-dev libffi-dev \
-                             python-dev python3-dev
-setup_python:
-	@pip install -e .[tests]
+compile_ext build:
+	@$(PYTHON) setup.py build_ext -i
 
-setup_mac:
-	@brew tap brewsci/science
-	@brew update
-	@brew install imagemagick webp opencv coreutils gifsicle libvpx exiftool cairo
-	@brew install ffmpeg --with-libvpx
-	@opencv_path=`realpath $$(dirname $$(brew --prefix opencv))/$$(readlink $$(brew --prefix opencv))`; \
-		echo 'Enter in your site-packages directory and run the following lines:';\
-		echo "ln -s $$opencv_path/lib/python2.7/site-packages/cv.py ./";\
-		echo "ln -s $$opencv_path/lib/python2.7/site-packages/cv2.so ./"
-
-compile_ext:
-	@python setup.py build_ext -i
-
-test: compile_ext redis
+test: build redis
 	@$(MAKE) unit coverage
 	@$(MAKE) integration_run
 	@$(MAKE) flake
 	@$(MAKE) kill_redis
 
-ci_test: compile_ext
+ci_test: build
 	@echo "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%"
 	@echo "TORNADO IS `python -c 'import tornado; import inspect; print(inspect.getfile(tornado))'`"
 	@echo "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%"
 	@if [ "$$LINT_TEST" ]; then $(MAKE) flake; elif [ -z "$$INTEGRATION_TEST" ]; then $(MAKE) unit coverage; else $(MAKE) integration_run; fi
 
-integration_run:
-	@nosetests -sv integration_tests/
+integration_run integration int:
+	@pytest -sv integration_tests/ -p no:tldr
+
+pint pintegration:
+	@pytest -sv integration_tests/ -p no:tldr -n `nproc`
 
 coverage:
 	@coverage report -m --fail-under=10
 
 unit:
-	@coverage run --branch -m nose -v --with-yanc -s tests/
+	@pytest -n `nproc` --cov=thumbor tests/
 
-unit-parallel:
-	@`which nosetests` -v --with-yanc --processes=4 -s tests/
-
-focus:
-	@coverage run --branch -m nose -vv --with-yanc --logging-level=WARNING --with-focus -i -s tests/
-
-
-mysql_test: pretest
-	PYTHONPATH=.:$$PYTHONPATH nosetests -v -s --with-coverage --cover-erase --cover-package=thumbor tests/test_mysql_storage.py
+sequential-unit:
+	@pytest -sv --junit-xml=test-results/unit/results.xml --cov=thumbor tests/
 
 kill_redis:
 	@-redis-cli -p 6668 -a hey_you shutdown
+	@-redis-cli -p 26379 -a hey_you shutdown
+	@-rm /tmp/redis-sentinel.conf 2>/dev/null
 
 redis: kill_redis
+	@cp redis-sentinel.conf /tmp/redis-sentinel.conf
 	@redis-server redis.conf ; sleep 1
+	@redis-server /tmp/redis-sentinel.conf --sentinel ; sleep 1
 	@redis-cli -p 6668 -a hey_you info
 
+format:
+	@black .
+
 flake:
-	@flake8 . --ignore=W801,E501,W605,W504,W606
+	@flake8 --config .flake8
+
+pylint:
+	@pylint --load-plugins=pylint.extensions.no_self_use thumbor tests
 
 setup_docs:
-	pip install -r docs/requirements.txt
+	@$(PYTHON) -m pip install -r docs/requirements.txt
 
 build_docs:
-	cd docs && make html
+	@cd docs && make html
 
-docs: setup_docs build_docs
-	python -mwebbrowser file:///`pwd`/docs/_build/html/index.html
+docs:
+	@sphinx-reload --host 0.0.0.0 --port 5555 docs/
 
 sample_images:
 	convert -delay 100 -size 100x100 gradient:blue gradient:red -loop 0 integration_tests/imgs/animated.gif
@@ -115,6 +102,7 @@ sample_images:
 	convert tests/fixtures/images/10_years_of_Wikipedia_by_Guillaume_Paumier.jpg -orient LeftBottom tests/fixtures/images/10_years_of_Wikipedia_by_Guillaume_Paumier.jpg
 	curl -s https://upload.wikimedia.org/wikipedia/commons/6/6d/Christophe_Henner_-_June_2016.jpg -o tests/fixtures/images/Christophe_Henner_-_June_2016.jpg
 	curl -s https://upload.wikimedia.org/wikipedia/commons/3/31/Giunchedi%2C_Filippo_January_2015_01.jpg -o tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01.jpg
+	curl -s https://upload.wikimedia.org/wikipedia/commons/2/2c/Rotating_earth_%28large%29.gif -o tests/fixtures/images/Rotating_earth_\(large\).gif
 	convert tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01.jpg -colorspace CMYK tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01-cmyk.jpg
 	convert tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01.jpg tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01.png
 	convert tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01.jpg -colorspace gray tests/fixtures/images/Giunchedi%2C_Filippo_January_2015_01-grayscale.jpg
@@ -132,6 +120,7 @@ sample_images:
 	cp tests/fixtures/images/image.jpg tests/fixtures/images/alabama1_ap620é.jpg
 	mkdir -p tests/fixtures/result_storages/v2/im/ag/
 	cp tests/fixtures/images/image.jpg tests/fixtures/result_storages/v2/im/ag/image.jpg
+	mkdir -p tests/fixtures/filters
 	curl -s https://upload.wikimedia.org/wikipedia/commons/thumb/2/25/Katherine_Maher.jpg/800px-Katherine_Maher.jpg -o tests/fixtures/filters/source.jpg
 	convert tests/fixtures/filters/source.jpg -quality 10 tests/fixtures/filters/quality-10%.jpg
 	convert tests/fixtures/filters/source.jpg -rotate 180 tests/fixtures/filters/rotate.jpg
@@ -145,9 +134,6 @@ sample_images:
 	convert tests/fixtures/filters/watermark.svg -transparent white -resize 30x30 tests/fixtures/filters/watermark.png
 	curl -s https://upload.wikimedia.org/wikipedia/commons/thumb/d/da/Guido-portrait-2014.jpg/800px-Guido-portrait-2014.jpg -o tests/fixtures/filters/800px-Guido-portrait-2014.jpg
 	curl -s https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Christophe_Henner_-_June_2016.jpg/800px-Christophe_Henner_-_June_2016.jpg -o tests/fixtures/filters/800px-Christophe_Henner_-_June_2016.jpg
-	curl -s https://upload.wikimedia.org/wikipedia/commons/thumb/7/79/Coffee_berries_1.jpg/800px-Coffee_berries_1.jpg -o tests/fixtures/filters/800px-Coffee_berries_1.jpg
-	curl -s https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/A_small_cup_of_coffee.JPG/800px-A_small_cup_of_coffee.JPG -o tests/fixtures/filters/800px-A_small_cup_of_coffee.JPG
-	curl -s https://upload.wikimedia.org/wikipedia/commons/thumb/c/cf/Coffee_beans_-_ziarna_kawy.jpg/513px-Coffee_beans_-_ziarna_kawy.jpg -o tests/fixtures/filters/513px-Coffee_beans_-_ziarna_kawy.jpg
 	curl -s https://upload.wikimedia.org/wikipedia/commons/archive/4/47/20161122122708%21PNG_transparency_demonstration_1.png | convert - -resize 300x225 tests/fixtures/filters/PNG_transparency_demonstration_1.png
 	convert tests/fixtures/filters/PNG_transparency_demonstration_1.png -background blue -flatten tests/fixtures/filters/PNG_transparency_demonstration_1_blue.png
 	convert tests/fixtures/filters/PNG_transparency_demonstration_1.png -dither None -colors 256 tests/fixtures/images/paletted-transparent.png
@@ -156,3 +142,64 @@ sample_images:
 	cp tests/fixtures/filters/watermark.png tests/fixtures/images/watermark.png
 	# the watermark filter's logic is too complicated to reproduce with IM, the watermark test images can't be generated here
 	# similarly, the noise, colorize, redeye and fill filters generate output too unique to be reproduce with IM and can't be generated here
+
+test-docker-build: test-docker-39-build test-docker310-build test-docker311-build test-docker312-build test-docker313-build
+
+test-docker-run: test-docker-39-run test-docker-310-run test-docker311-run test-docker312-run test-docker313-run
+
+test-docker-publish: test-docker-39-publish test-docker-310-publish test-docker311-publish test-docker312-publish test-docker313-publish
+
+test-docker-39-build:
+	@docker build -f TestDockerfile --build-arg PYTHON_VERSION=3.9 -t thumbor-test-39 .
+
+test-docker-39-run:
+	@docker run -v "$$(pwd):/app" thumbororg/thumbor-test:39 make compile_ext redis sequential-unit integration flake
+
+test-docker-39-publish:
+	@docker image tag thumbor-test-39:latest thumbororg/thumbor-test:39
+	@docker push thumbororg/thumbor-test:39
+
+test-docker-310-build:
+	@docker build -f TestDockerfile --build-arg PYTHON_VERSION=3.10 -t thumbor-test-310 .
+
+test-docker-310-run:
+	@docker run -v "$$(pwd):/app" thumbororg/thumbor-test:310 make compile_ext redis sequential-unit integration flake
+
+test-docker-310-publish:
+	@docker image tag thumbor-test-310:latest thumbororg/thumbor-test:310
+	@docker push thumbororg/thumbor-test:310
+
+test-docker-311-build:
+	@docker build -f TestDockerfile --build-arg PYTHON_VERSION=3.11 -t thumbor-test-311 .
+
+test-docker-311-run:
+	@docker run -v "$$(pwd):/app" thumbororg/thumbor-test:311 make compile_ext redis sequential-unit integration flake
+
+test-docker-311-publish:
+	@docker image tag thumbor-test-311:latest thumbororg/thumbor-test:311
+	@docker push thumbororg/thumbor-test:311
+
+test-docker-312-build:
+	@docker build -f TestDockerfile --build-arg PYTHON_VERSION=3.12 -t thumbor-test-312 .
+
+test-docker-312-run:
+	@docker run -v "$$(pwd):/app" thumbororg/thumbor-test:312 make compile_ext redis sequential-unit integration flake
+
+test-docker-312-publish:
+	@docker image tag thumbor-test-312:latest thumbororg/thumbor-test:312
+	@docker push thumbororg/thumbor-test:312
+
+test-docker-313-build:
+	@docker build -f TestDockerfile --build-arg PYTHON_VERSION=3.13 -t thumbor-test-313 .
+
+test-docker-313-run:
+	@docker run -v "$$(pwd):/app" thumbororg/thumbor-test:313 make compile_ext redis sequential-unit integration flake
+
+test-docker-313-publish:
+	@docker image tag thumbor-test-313:latest thumbororg/thumbor-test:313
+	@docker push thumbororg/thumbor-test:313
+
+publish:
+	@python setup.py sdist
+	@twine upload dist/*
+	@rm -rf dist/

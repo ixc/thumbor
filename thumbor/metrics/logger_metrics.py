@@ -1,4 +1,3 @@
-#!/usr/bin/python
 # -*- coding: utf-8 -*-
 
 # thumbor imaging service
@@ -13,7 +12,6 @@ from thumbor.metrics import BaseMetrics
 
 
 class Metrics(BaseMetrics):
-
     def incr(self, metricname, value=1):
         logger.debug("METRICS: inc: %s:%d", metricname, value)
 
